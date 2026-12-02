@@ -103,7 +103,7 @@ public sealed partial class AudioSystem : SharedAudioSystem
 
         var entity = SetupAudio(specifier, audioParams);
         // Move it after setting it up
-        XformSystem.SetCoordinates(entity, SourceCoordinates(uid, entity.Comp.Params)); // DS14
+        XformSystem.SetCoordinates(entity, SourceCoordinates(uid, entity.Owner, entity.Comp.Params)); // DS14
 
         // TODO AUDIO
         // Add methods that allow for custom audio range.
@@ -124,7 +124,7 @@ public sealed partial class AudioSystem : SharedAudioSystem
             return null;
 
         var entity = SetupAudio(specifier, audioParams);
-        XformSystem.SetCoordinates(entity, SourceCoordinates(uid, entity.Comp.Params)); // DS14
+        XformSystem.SetCoordinates(entity, SourceCoordinates(uid, entity.Owner, entity.Comp.Params)); // DS14
 
         return (entity, entity.Comp);
     }
@@ -133,9 +133,9 @@ public sealed partial class AudioSystem : SharedAudioSystem
     /// <summary>
     /// Where a sound from this source goes: on the source itself, or where it stands if content asks to detach it.
     /// </summary>
-    private EntityCoordinates SourceCoordinates(EntityUid uid, AudioParams audioParams)
+    private EntityCoordinates SourceCoordinates(EntityUid uid, EntityUid audio, AudioParams audioParams)
     {
-        var ev = new DetachAudioFromSourceEvent(uid, audioParams);
+        var ev = new DetachAudioFromSourceEvent(uid, audio, audioParams);
         RaiseLocalEvent(ref ev);
         return ev.Detach
             ? XformSystem.GetMoverCoordinates(uid)
