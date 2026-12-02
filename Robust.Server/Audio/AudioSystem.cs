@@ -103,7 +103,7 @@ public sealed partial class AudioSystem : SharedAudioSystem
 
         var entity = SetupAudio(specifier, audioParams);
         // Move it after setting it up
-        XformSystem.SetCoordinates(entity, new EntityCoordinates(uid, Vector2.Zero));
+        XformSystem.SetCoordinates(entity, SourceCoordinates(uid, entity.Comp.Params)); // DS14
 
         // TODO AUDIO
         // Add methods that allow for custom audio range.
@@ -124,10 +124,24 @@ public sealed partial class AudioSystem : SharedAudioSystem
             return null;
 
         var entity = SetupAudio(specifier, audioParams);
-        XformSystem.SetCoordinates(entity, new EntityCoordinates(uid, Vector2.Zero));
+        XformSystem.SetCoordinates(entity, SourceCoordinates(uid, entity.Comp.Params)); // DS14
 
         return (entity, entity.Comp);
     }
+
+    // DS14-start
+    /// <summary>
+    /// Where a sound from this source goes: on the source itself, or where it stands if content asks to detach it.
+    /// </summary>
+    private EntityCoordinates SourceCoordinates(EntityUid uid, AudioParams audioParams)
+    {
+        var ev = new DetachAudioFromSourceEvent(uid, audioParams);
+        RaiseLocalEvent(ref ev);
+        return ev.Detach
+            ? XformSystem.GetMoverCoordinates(uid)
+            : new EntityCoordinates(uid, Vector2.Zero);
+    }
+    // DS14-end
 
     /// <inheritdoc />
     public override (EntityUid Entity, AudioComponent Component)? PlayStatic(ResolvedSoundSpecifier? specifier, Filter playerFilter, EntityCoordinates coordinates, bool recordReplay, AudioParams? audioParams = null)

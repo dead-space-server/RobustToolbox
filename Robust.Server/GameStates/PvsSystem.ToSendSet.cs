@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic; // DS14
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Robust.Shared.GameObjects;
@@ -17,16 +18,17 @@ internal sealed partial class PvsSystem
     /// </summary>
     private void AddPvsChunks(PvsSession pvsSession)
     {
+        _pvsOverride.SessionHidden.TryGetValue(pvsSession.Session, out var hidden); // DS14
         foreach (var (chunk, distance) in CollectionsMarshal.AsSpan(pvsSession.Chunks))
         {
-            AddPvsChunk(chunk, distance, pvsSession);
+            AddPvsChunk(chunk, distance, pvsSession, hidden); // DS14
         }
     }
 
     /// <summary>
     /// Add all entities on a given PVS chunk to a clients game-state.
     /// </summary>
-    private void AddPvsChunk(PvsChunk chunk, float distance, PvsSession session)
+    private void AddPvsChunk(PvsChunk chunk, float distance, PvsSession session, HashSet<EntityUid>? hidden = null) // DS14
     {
         // Each root nodes should simply be a map or a grid entity.
         DebugTools.Assert(Exists(chunk.Root), $"Chunk root does not exist!");
@@ -61,6 +63,10 @@ internal sealed partial class PvsSystem
         var span = CollectionsMarshal.AsSpan(chunk.Contents)[..count];
         foreach (ref var ent in span)
         {
+            // DS14: entities content hid from this session (and their children, which are in the set too).
+            if (hidden != null && hidden.Contains(ent.Uid))
+                continue;
+
             ref var meta = ref _metadataMemory.GetRef(ent.Ptr.Index);
             meta.Validate(ent.Meta);
             if ((mask & meta.VisMask) == meta.VisMask)
