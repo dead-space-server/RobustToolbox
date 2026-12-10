@@ -24,6 +24,13 @@ public sealed partial class PvsOverrideSystem : SharedPvsOverrideSystem
     internal Dictionary<ICommonSession, HashSet<EntityUid>> SessionOverrides = new();
     internal Dictionary<ICommonSession, HashSet<EntityUid>> SessionForceSend = new();
 
+    // DS14-start
+    /// <summary>
+    /// Entities that ordinary PVS chunks must not send to a session. See <see cref="SetSessionHidden"/>.
+    /// </summary>
+    internal Dictionary<ICommonSession, HashSet<EntityUid>> SessionHidden = new();
+    // DS14-end
+
     public override void Initialize()
     {
         base.Initialize();
@@ -98,6 +105,7 @@ public sealed partial class PvsOverrideSystem : SharedPvsOverrideSystem
 
         SessionOverrides.Remove(ev.Session);
         SessionForceSend.Remove(ev.Session);
+        SessionHidden.Remove(ev.Session); // DS14
     }
 
     public override void Shutdown()
@@ -122,6 +130,22 @@ public sealed partial class PvsOverrideSystem : SharedPvsOverrideSystem
         RemoveFromSessionMap(SessionOverrides, uid);
         RemoveFromSessionMap(SessionForceSend, uid);
     }
+
+    // DS14-start
+    /// <summary>
+    /// Keeps these entities from reaching the session through ordinary PVS chunks, for content that knows the player
+    /// cannot see them (e.g. behind walls). Overrides and the session's own viewers are still sent. The set must hold
+    /// every entity to hide, children included, and is read while game states are built, so it must not be changed
+    /// until the next tick's systems update. Pass null or an empty set to hide nothing.
+    /// </summary>
+    public void SetSessionHidden(ICommonSession session, HashSet<EntityUid>? hidden)
+    {
+        if (hidden == null || hidden.Count == 0)
+            SessionHidden.Remove(session);
+        else
+            SessionHidden[session] = hidden;
+    }
+    // DS14-end
 
     // DS14
     internal void RemoveStale(EntityUid uid)
