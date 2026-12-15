@@ -135,8 +135,21 @@ namespace Robust.Server.GameObjects
                 return false;
             }
 
-            return body.ContactCount == 0 ||
-                   body.SleepTime >= TimeToSleep;
+            // DS14-start
+            if (body.ContactCount == 0)
+                return true;
+
+            if (body.SleepTime < TimeToSleep)
+                return false;
+
+            foreach (var contact in body.Contacts)
+            {
+                if (contact.Enabled && contact.IsTouching && contact.Hard)
+                    return false;
+            }
+
+            return true;
+            // DS14-end
         }
 
         private bool HasJoints(EntityUid uid)
