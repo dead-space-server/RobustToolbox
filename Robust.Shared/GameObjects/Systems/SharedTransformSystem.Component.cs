@@ -35,7 +35,7 @@ public abstract partial class SharedTransformSystem
         var localRotation = xform.LocalRotation + rotation;
         var coordinates = new EntityCoordinates(newGridUid, tilePos + newGrid.TileSizeHalfVector);
 
-        Unanchor(uid, xform);
+        UnanchorInternal(uid, xform, true, reanchoring: true); // DS14
         SetCoordinates((uid, xform, meta), coordinates, localRotation);
         AnchorEntityResolved((uid, xform, meta), (newGridUid, newGrid), tilePos);
 
@@ -410,6 +410,12 @@ public abstract partial class SharedTransformSystem
     /// <returns>Whether the entity is anchored after this call.</returns>
     public bool Unanchor(EntityUid uid, TransformComponent xform, bool setPhysics = true)
     {
+        return UnanchorInternal(uid, xform, setPhysics, reanchoring: false); // DS14
+    }
+
+    // DS14: separate, so that the public signature stays the one of the stock engine.
+    private bool UnanchorInternal(EntityUid uid, TransformComponent xform, bool setPhysics, bool reanchoring)
+    {
         if (!xform._anchored)
             return false;
 
@@ -431,7 +437,7 @@ public abstract partial class SharedTransformSystem
         if (!xform.Running)
             return xform.Anchored;
 
-        var ev = new AnchorStateChangedEvent(uid, xform);
+        var ev = new AnchorStateChangedEvent(uid, xform) { Reanchoring = reanchoring };
         RaiseLocalEvent(uid, ref ev, true);
         return xform.Anchored;
     }

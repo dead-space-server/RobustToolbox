@@ -595,6 +595,15 @@ namespace Robust.Shared.GameObjects
         ///     If true, the entity is being detached to null-space
         /// </summary>
         public readonly bool Detaching = detaching;
+
+        /// <summary>
+        /// This unanchor is temporary and the entity will be re-anchored somewhere else.
+        /// </summary>
+        /// <remarks>
+        /// DS14: players run the stock engine, where this does not exist. Content may only use it in server assemblies,
+        /// and existing public signatures must stay as they are.
+        /// </remarks>
+        public bool Reanchoring { get; init; }
     }
 
     /// <summary>
