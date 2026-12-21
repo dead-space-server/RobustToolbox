@@ -57,6 +57,11 @@ public sealed partial class ParserContext
     /// </summary>
     public IConError? Error;
 
+    /// <summary>
+    /// How many commands are currently being parsed inside each other (e.g. <c>explain explain ...</c>).
+    /// </summary>
+    public int Depth;
+
     public readonly string Input;
     public int MaxIndex { get; }
 

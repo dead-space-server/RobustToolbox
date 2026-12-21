@@ -19,6 +19,14 @@ internal sealed class ErrorHandlingTest : ToolshedTest
     }
 
     [Test]
+    public async Task DeepNestingIsAnError()
+    {
+        // Used to overflow the stack and kill the server process.
+        var cmd = string.Concat(System.Linq.Enumerable.Repeat("explain ", 5000)) + "i 1";
+        await Server.WaitAssertion(() => ParseError<Robust.Shared.Toolshed.Syntax.NestingTooDeepError>(cmd));
+    }
+
+    [Test]
     public async Task NoDivideByZeroError()
     {
         // This shouldn't throw, because toolshed is nice :)

@@ -112,12 +112,23 @@ public sealed partial class TypeTypeParser : TypeParser<Type>
 
             for (var i = 0; i < len; i++)
             {
-                if (!TryParse(ctx, out var t))
+                // Untrusted input like List<List<List<...>>> would otherwise overflow the stack.
+                if (ctx.Depth >= ParsedCommand.MaxDepth || !System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
                 {
+                    ctx.Error = new NestingTooDeepError();
                     result = null;
                     return false;
                 }
 
+                ctx.Depth++;
+                if (!TryParse(ctx, out var t))
+                {
+                    ctx.Depth--;
+                    result = null;
+                    return false;
+                }
+
+                ctx.Depth--;
                 args[i] = t;
 
                 if (i != (len - 1) && !ctx.EatMatch(','))

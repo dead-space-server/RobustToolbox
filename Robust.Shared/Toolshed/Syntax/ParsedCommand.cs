@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Robust.Shared.Console;
 using Robust.Shared.Maths;
 using Robust.Shared.Toolshed.Errors;
@@ -26,7 +27,31 @@ public sealed class ParsedCommand
 
     internal readonly ConcreteCommandMethod Method;
 
+    // Untrusted input can nest commands arbitrarily, and a stack overflow kills the whole server process.
+    public const int MaxDepth = 64;
+
     public static bool TryParse(ParserContext ctx, Type? piped, [NotNullWhen(true)] out ParsedCommand? result)
+    {
+        if (ctx.Depth >= MaxDepth || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        {
+            result = null;
+            ctx.Error = new NestingTooDeepError();
+            ctx.Error.Contextualize(ctx.Input, (ctx.Index, ctx.Index));
+            return false;
+        }
+
+        ctx.Depth++;
+        try
+        {
+            return TryParseInner(ctx, piped, out result);
+        }
+        finally
+        {
+            ctx.Depth--;
+        }
+    }
+
+    private static bool TryParseInner(ParserContext ctx, Type? piped, [NotNullWhen(true)] out ParsedCommand? result)
     {
         var checkpoint = ctx.Save();
         var oldBundle = ctx.Bundle;
@@ -343,5 +368,13 @@ public sealed class NotValidCommandError : ConError
         }
 
         return msg;
+    }
+}
+
+public sealed class NestingTooDeepError : ConError
+{
+    public override FormattedMessage DescribeInner()
+    {
+        return FormattedMessage.FromUnformatted($"Input is nested too deeply (limit {ParsedCommand.MaxDepth}).");
     }
 }
