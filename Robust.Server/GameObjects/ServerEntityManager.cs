@@ -141,7 +141,11 @@ namespace Robust.Server.GameObjects
         /// <inheritdoc />
         public event EventHandler<object>? ReceivedSystemMessage;
 
+        private const uint MaxEntityMessageTickAhead = 128;
+        private const int MaxQueuedEntityMessages = 4096;
+
         private readonly PriorityQueue<(ulong arrival, MsgEntity msg)> _queue = new(new MessageSequenceComparer());
+        private int _queuedEntityMessages;
 
         // PriorityQueue isn't stable, and non-predicted messages all have Sequence 0.
         // Without this, same-tick messages from a client could be dispatched in a different order than they were sent.
@@ -171,6 +175,7 @@ namespace Robust.Server.GameObjects
             {
                 while (_queue.Count != 0 && _queue.Peek().msg.SourceTick <= _gameTiming.CurTick)
                 {
+                    _queuedEntityMessages = Math.Max(0, _queuedEntityMessages - 1);
                     DispatchEntityNetworkMessage(_queue.Take().msg);
                 }
             }
@@ -237,6 +242,22 @@ namespace Robust.Server.GameObjects
                         message.SystemMessage);
                 }
             }
+
+            if (message.SourceTick.Value > _gameTiming.CurTick.Value + MaxEntityMessageTickAhead)
+            {
+                _netEntSawmill.Warning(
+                    "Dropping MsgEntity with far-future tick: msgT {0}, cT {1}, player {2}, msg {3}",
+                    message.SourceTick,
+                    _gameTiming.CurTick,
+                    message.MsgChannel.UserName,
+                    message.SystemMessage);
+                return;
+            }
+
+            if (_queuedEntityMessages >= MaxQueuedEntityMessages)
+                return;
+
+            _queuedEntityMessages++;
 
             // Tag each message with an increasing arrival number, so ties keep the order they came in
             _queue.Add((++_incomingMsgSequence, message));

@@ -50,10 +50,14 @@ internal abstract class MsgViewVariablesPathReqVal : MsgViewVariablesPathReq
 {
     public string? Value { get; set; } = null;
 
+    private const int MaxValueLength = 512 * 1024;
+
     public override void ReadFromBuffer(NetIncomingMessage buffer, IRobustSerializer serializer)
     {
         base.ReadFromBuffer(buffer, serializer);
         Value = buffer.ReadString();
+        if (Value is { Length: > MaxValueLength })
+            throw new InvalidDataException($"Invalid view variables value length: {Value.Length}");
     }
 
     public override void WriteToBuffer(NetOutgoingMessage buffer, IRobustSerializer serializer)
@@ -160,6 +164,9 @@ internal sealed class MsgViewVariablesListPathReq : MsgViewVariablesPathReq
     {
         base.ReadFromBuffer(buffer, serializer);
         var length = buffer.ReadInt32();
+        if (length is < 0 or > 512 * 1024)
+            throw new InvalidDataException($"Invalid view variables list options length: {length}");
+
         buffer.AssertAtLeastSize(length);
         using var stream = RobustMemoryManager.GetMemoryStream(length);
         buffer.ReadAlignedMemory(stream, length);

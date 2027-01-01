@@ -38,11 +38,16 @@ namespace Robust.Shared.Network.Messages
         /// </summary>
         public object Value { get; set; }
 
+        private const int MaxPayloadLength = 512 * 1024;
+
         public override void ReadFromBuffer(NetIncomingMessage buffer, IRobustSerializer serializer)
         {
             SessionId = buffer.ReadUInt32();
             {
                 var length = buffer.ReadInt32();
+                if (length is < 0 or > MaxPayloadLength)
+                    throw new InvalidDataException($"Invalid view variables modify payload length: {length}");
+
                 buffer.AssertAtLeastSize(length);
                 using var stream = RobustMemoryManager.GetMemoryStream(length);
                 buffer.ReadAlignedMemory(stream, length);
@@ -50,6 +55,9 @@ namespace Robust.Shared.Network.Messages
             }
             {
                 var length = buffer.ReadInt32();
+                if (length is < 0 or > MaxPayloadLength)
+                    throw new InvalidDataException($"Invalid view variables modify payload length: {length}");
+
                 buffer.AssertAtLeastSize(length);
                 using var stream = RobustMemoryManager.GetMemoryStream(length);
                 buffer.ReadAlignedMemory(stream, length);

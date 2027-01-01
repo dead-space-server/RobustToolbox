@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Robust.Server.Player;
 using Robust.Shared.Console;
+using Robust.Shared.Enums;
 using Robust.Shared.IoC;
 using Robust.Shared.Network;
 using Robust.Shared.Network.Messages;
@@ -24,6 +25,9 @@ namespace Robust.Server.Console
         [Dependency] private ISystemConsoleManager _systemConsole = default!;
         [Dependency] private ToolshedManager _toolshed = default!;
         [Dependency] private ProfManager _prof = default!;
+
+        private const long ConCmdRegCooldownMs = 5000;
+        private readonly Dictionary<INetChannel, long> _lastConCmdRegRequest = new();
 
         public ServerConsoleHost() : base(isServer: true) { }
 
@@ -95,6 +99,11 @@ namespace Robust.Server.Console
             NetManager.RegisterNetMessage<MsgConCmdAck>();
 
             NetManager.RegisterNetMessage<MsgConCmdReg>(message => HandleRegistrationRequest(message.MsgChannel));
+            _players.PlayerStatusChanged += (_, args) =>
+            {
+                if (args.NewStatus == SessionStatus.Disconnected)
+                    _lastConCmdRegRequest.Remove(args.Session.Channel);
+            };
             NetManager.RegisterNetMessage<MsgConCompletion>(HandleConCompletions);
             NetManager.RegisterNetMessage<MsgConCompletionResp>();
         }
@@ -161,6 +170,15 @@ namespace Robust.Server.Console
 
         private void HandleRegistrationRequest(INetChannel senderConnection)
         {
+            var now = Environment.TickCount64;
+            if (_lastConCmdRegRequest.TryGetValue(senderConnection, out var last)
+                && now - last < ConCmdRegCooldownMs)
+            {
+                return;
+            }
+
+            _lastConCmdRegRequest[senderConnection] = now;
+
             var message = new MsgConCmdReg();
 
             var toolshedCommands = _toolshed.DefaultEnvironment.AllCommands();
