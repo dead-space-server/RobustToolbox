@@ -141,6 +141,21 @@ namespace Robust.Server.GameObjects
         /// <inheritdoc />
         public event EventHandler<object>? ReceivedSystemMessage;
 
+        //DS-14 start
+        private const int MaxQueuedMessages = 4096;
+        private const int MaxQueuedPerChannel = 256;
+        private const int MaxLeadSeconds = 2;
+        private readonly Dictionary<INetChannel, int> _queuedByChannel = new(ReferenceEqualityComparer.Instance);
+
+        private static readonly Counter DroppedEntityMessages = Metrics.CreateCounter(
+            "robust_net_entity_messages_dropped",
+            "Entity messages rejected before entering the server queue.",
+            "reason");
+        private static readonly Counter.Child TickDrops = DroppedEntityMessages.WithLabels("tick");
+        private static readonly Counter.Child ChannelDrops = DroppedEntityMessages.WithLabels("channel");
+        private static readonly Counter.Child QueueDrops = DroppedEntityMessages.WithLabels("queue");
+        //DS-14 end
+
         private readonly PriorityQueue<(ulong arrival, MsgEntity msg)> _queue = new(new MessageSequenceComparer());
 
         // PriorityQueue isn't stable, and non-predicted messages all have Sequence 0.
@@ -171,7 +186,7 @@ namespace Robust.Server.GameObjects
             {
                 while (_queue.Count != 0 && _queue.Peek().msg.SourceTick <= _gameTiming.CurTick)
                 {
-                    DispatchEntityNetworkMessage(_queue.Take().msg);
+                    DispatchEntityNetworkMessage(DequeueEntityMessage()); //DS-14
                 }
             }
 
@@ -219,8 +234,64 @@ namespace Robust.Server.GameObjects
             _networkManager.ServerSendMessage(newMsg, targetConnection);
         }
 
+        //DS-14 start
+        private MsgEntity DequeueEntityMessage()
+        {
+            var message = _queue.Take().msg;
+            var channel = message.MsgChannel;
+            if (!_queuedByChannel.TryGetValue(channel, out var pending))
+                return message;
+
+            if (pending == 1)
+                _queuedByChannel.Remove(channel);
+            else
+                _queuedByChannel[channel] = pending - 1;
+
+            return message;
+        }
+
+        private bool TryQueueEntityMessage(MsgEntity message)
+        {
+            var channel = message.MsgChannel;
+            if (!channel.IsConnected)
+                return false;
+
+            var lead = (long) message.SourceTick.Value - _gameTiming.CurTick.Value;
+            if (lead > MaxLeadSeconds * _gameTiming.TickRate)
+            {
+                TickDrops.Inc();
+                return false;
+            }
+
+            _queuedByChannel.TryGetValue(channel, out var pending);
+            if (pending >= MaxQueuedPerChannel)
+            {
+                ChannelDrops.Inc();
+                return false;
+            }
+
+            var reservedForIdleChannels = pending == 0
+                ? 0
+                : Math.Max(0, _playerManager.PlayerCount - _queuedByChannel.Count);
+            if (_queue.Count >= MaxQueuedMessages - reservedForIdleChannels)
+            {
+                QueueDrops.Inc();
+                return false;
+            }
+
+            _queue.Add((++_incomingMsgSequence, message));
+            _queuedByChannel[channel] = pending + 1;
+            return true;
+        }
+        //DS-14 end
+
         private void HandleEntityNetworkMessage(MsgEntity message)
         {
+            //DS-14 start
+            if (!TryQueueEntityMessage(message))
+                return;
+            //DS-14 end
+
             if (_logLateMsgs)
             {
                 var msgT = message.SourceTick;
@@ -237,9 +308,6 @@ namespace Robust.Server.GameObjects
                         message.SystemMessage);
                 }
             }
-
-            // Tag each message with an increasing arrival number, so ties keep the order they came in
-            _queue.Add((++_incomingMsgSequence, message));
         }
 
         private void DispatchEntityNetworkMessage(MsgEntity message)
@@ -294,6 +362,7 @@ namespace Robust.Server.GameObjects
 
                 case SessionStatus.Disconnected:
                     _lastProcessedSequencesCmd.Remove(args.Session);
+                    _queuedByChannel.Remove(args.Session.Channel); //DS-14
                     break;
             }
         }

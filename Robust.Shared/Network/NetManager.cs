@@ -36,6 +36,14 @@ namespace Robust.Shared.Network
     /// <param name="message">The message received.</param>
     public delegate void ProcessMessage<in T>(T message) where T : NetMessage;
 
+    //DS-14 start
+    internal interface IInboundMessageGuard
+    {
+        bool Allow(NetMessage message, NetIncomingMessage buffer);
+        void InvalidPayload(NetMessage message);
+    }
+    //DS-14 end
+
     /// <summary>
     ///     Manages all network connections and packet IO.
     /// </summary>
@@ -1132,8 +1140,21 @@ namespace Robust.Shared.Network
 
             try
             {
+                //DS-14 start
+                if (entry.Guard != null && !entry.Guard.Allow(instance, msg))
+                    return true;
+                //DS-14 end
+
                 instance.ReadFromBuffer(msg, _serializer);
             }
+            //DS-14 start
+            catch (Exception) when (entry.Guard != null)
+            {
+                entry.Guard.InvalidPayload(instance);
+                channel.Disconnect("Failed to deserialize packet.", false);
+                return true;
+            }
+            //DS-14 end
             catch (InvalidCastException ice)
             {
                 if (_logPacketIssues)
@@ -1171,6 +1192,13 @@ namespace Robust.Shared.Network
 
             msgDat.Callback!.Invoke(message);
         }
+
+        //DS-14 start
+        internal void GuardIncoming<T>(IInboundMessageGuard guard) where T : NetMessage, new()
+        {
+            _messages[new T().MsgName].Guard = guard;
+        }
+        //DS-14 end
 
         private void CacheNetMsgIndex(int id, string name)
         {
@@ -1416,6 +1444,7 @@ namespace Robust.Shared.Network
             public bool IsHandshake;
             public Type Type = default!;
             public ProcessMessage? Callback;
+            public IInboundMessageGuard? Guard; //DS-14
         }
 
         void IPostInjectInit.PostInject()

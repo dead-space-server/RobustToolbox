@@ -249,6 +249,10 @@ namespace Robust.Client.ViewVariables.Instances
             if (!request || _entitySession == null) return;
 
             var componentsBlob = await ViewVariablesManager.RequestData<ViewVariablesBlobEntityComponents>(_entitySession, new ViewVariablesRequestEntityComponents());
+            //DS-14 start
+            if (componentsBlob == null)
+                return;
+            //DS-14 end
 
             componentsBlob.ComponentTypes.Sort();
 
@@ -412,10 +416,11 @@ namespace Robust.Client.ViewVariables.Instances
         /// </summary>
         private async Task<IEnumerable<string>> GetValidServerComponentsForAdding()
         {
-            var blob = (ViewVariablesBlobAllValidComponents)
-                await ViewVariablesManager.RequestData(_entitySession!, new ViewVariablesRequestAllValidComponents());
-
-            return blob.ComponentTypes;
+            //DS-14 start
+            var blob = await ViewVariablesManager.RequestData<ViewVariablesBlobAllValidComponents>(
+                _entitySession!, new ViewVariablesRequestAllValidComponents());
+            return blob == null ? Array.Empty<string>() : blob.ComponentTypes;
+            //DS-14 end
         }
 
         private async void TryAdd(ViewVariablesAddWindow.AddButtonPressedEventArgs eventArgs)
@@ -472,6 +477,13 @@ namespace Robust.Client.ViewVariables.Instances
             _entitySession = session;
 
             _membersBlob = await ViewVariablesManager.RequestData<ViewVariablesBlobMembers>(session, new ViewVariablesRequestMembers());
+            //DS-14 start
+            if (_membersBlob == null)
+            {
+                window.Close();
+                return;
+            }
+            //DS-14 end
             var uid = (NetEntity) _membersBlob.MemberGroups.SelectMany(p => p.Item2).First(p => p.Value is NetEntity).Value;
 
             Initialize(window, uid);
@@ -520,10 +532,14 @@ namespace Robust.Client.ViewVariables.Instances
             }
 
             _membersBlob = await ViewVariablesManager.RequestData<ViewVariablesBlobMembers>(_entitySession, new ViewVariablesRequestMembers());
+            //DS-14 start
+            if (_membersBlob == null)
+                return;
+            //DS-14 end
 
             var otherStyle = false;
             var first = true;
-            foreach (var (groupName, groupMembers) in _membersBlob!.MemberGroups)
+            foreach (var (groupName, groupMembers) in _membersBlob.MemberGroups) //DS-14
             {
                 ViewVariablesTraitMembers.CreateMemberGroupHeader(ref first, groupName, _serverVariables.Children);
 

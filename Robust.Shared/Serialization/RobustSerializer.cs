@@ -25,6 +25,7 @@ namespace Robust.Shared.Serialization
 
 
         private Serializer _serializer = default!;
+        private Lazy<Serializer> _viewVariablesReader = default!; //DS-14
 
         private HashSet<Type> _serializableTypes = default!;
         private bool _initialized;
@@ -127,6 +128,15 @@ namespace Robust.Shared.Serialization
             }
 
             _serializer = new Serializer(types, settings);
+            //DS-14 start
+            _viewVariablesReader = new Lazy<Serializer>(() => new Serializer(_serializer.GetTypeMap(), new Settings
+            {
+                CustomTypeSerializers = settings.CustomTypeSerializers,
+                MaxCollectionBytes = 512 * 1024,
+                MaxCollectionLength = 65536,
+                MaxDeserializationDepth = 32
+            }));
+            //DS-14 end
             _serializableTypes = new HashSet<Type>(_serializer.GetTypeMap().Keys);
             LogSzr.Info($"Serializer Types Hash: {_serializer.GetSHA256()}");
         }
@@ -170,10 +180,18 @@ namespace Robust.Shared.Serialization
             EndMeasureDeserialize(stream, start, typeof(T));
         }
 
+        //DS-14 start
+        internal object DeserializeViewVariables(Stream stream)
+            => Deserialize(stream, _viewVariablesReader.Value);
+
         public object Deserialize(Stream stream)
+            => Deserialize(stream, _serializer);
+
+        private object Deserialize(Stream stream, Serializer reader)
         {
             var start = StartMeasureStats(stream);
-            var result = _serializer.Deserialize(stream);
+            var result = reader.Deserialize(stream);
+            //DS-14 end
             EndMeasureDeserialize(stream, start, result.GetType());
 
             return result;

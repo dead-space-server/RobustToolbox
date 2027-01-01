@@ -30,7 +30,7 @@ namespace Robust.Client.ViewVariables
         /// </summary>
         /// <param name="session">The session for the remote object.</param>
         /// <param name="meta">A request object the server uses to know what kind of data you want of the remote object.</param>
-        Task<ViewVariablesBlob> RequestData(ViewVariablesRemoteSession session, ViewVariablesRequest meta);
+        Task<ViewVariablesBlob?> RequestData(ViewVariablesRemoteSession session, ViewVariablesRequest meta); //DS-14
 
         /// <summary>
         ///     Requests a data blob from the object referenced by a VV session.
@@ -38,7 +38,7 @@ namespace Robust.Client.ViewVariables
         /// <typeparam name="T">The type of blob that is expected of the server to be sent back, to be automatically cast for convenience.</typeparam>
         /// <param name="session">The session for the remote object.</param>
         /// <param name="meta">A request object the server uses to know what kind of data you want of the remote object.</param>
-        Task<T> RequestData<T>(ViewVariablesRemoteSession session, ViewVariablesRequest meta) where T : ViewVariablesBlob;
+        Task<T?> RequestData<T>(ViewVariablesRemoteSession session, ViewVariablesRequest meta) where T : ViewVariablesBlob; //DS-14
 
         /// <summary>
         ///     Close a session to a remote object.

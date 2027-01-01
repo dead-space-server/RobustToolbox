@@ -46,6 +46,7 @@ namespace Robust.Server.ViewVariables
             _netManager.RegisterNetMessage<MsgViewVariablesDenySession>();
             _netManager.RegisterNetMessage<MsgViewVariablesOpenSession>();
             _netManager.RegisterNetMessage<MsgViewVariablesRemoteData>();
+            InitializeRequestGuard(); //DS-14
 
             _playerManager.PlayerStatusChanged += OnStatusChanged;
         }
@@ -55,7 +56,7 @@ namespace Robust.Server.ViewVariables
             if (e.NewStatus != SessionStatus.Disconnected)
                 return;
 
-            if (!_users.TryGetValue(e.Session.UserId, out var vvSessions))
+            if (!_users.Remove(e.Session.UserId, out var vvSessions)) //DS-14
                 return;
 
             foreach (var id in vvSessions)
@@ -99,15 +100,20 @@ namespace Robust.Server.ViewVariables
 
                 if (message.ReinterpretValue && !TryReinterpretValue(value, out value))
                 {
-                    Sawmill.Warning($"Couldn't reinterpret value \"{message.Value}\" sent by {session.PlayerUser}!");
+                    AuditRejection(message, "value"); //DS-14
                     return;
                 }
 
                 var hasOldValue = session.TryGetRelativeObject(message.PropertyIndex, out var oldValue);
                 var propertyPath = session.DescribePropertyPath(message.PropertyIndex);
 
+                //DS-14 start
                 if (!session.Modify(message.PropertyIndex, value))
+                {
+                    AuditRejection(message, "modify");
                     return;
+                }
+                //DS-14 end
 
                 var ev = new ViewVariablesModifyRemoteEvent(
                     session.PlayerUser,
@@ -123,6 +129,7 @@ namespace Robust.Server.ViewVariables
             }
             catch (ArgumentOutOfRangeException)
             {
+                AuditRejection(message, "index"); //DS-14
             }
         }
 
@@ -155,6 +162,7 @@ namespace Robust.Server.ViewVariables
         {
             void Deny(ViewVariablesResponseCode reason)
             {
+                AuditRejection(message, reason == ViewVariablesResponseCode.NoAccess ? "permission" : "selector"); //DS-14
                 var denyMsg = new MsgViewVariablesDenySession();
                 denyMsg.RequestId = message.RequestId;
                 denyMsg.Reason = reason;
@@ -304,6 +312,14 @@ namespace Robust.Server.ViewVariables
             }
 
             _sessions.Remove(sessionId);
+            //DS-14 start
+            if (_users.TryGetValue(session.PlayerUser, out var owned))
+            {
+                owned.Remove(sessionId);
+                if (owned.Count == 0)
+                    _users.Remove(session.PlayerUser);
+            }
+            //DS-14 end
             if (!sendMsg || !_playerManager.TryGetSessionById(session.PlayerUser, out var player) ||
                 player.Status == SessionStatus.Disconnected)
             {
