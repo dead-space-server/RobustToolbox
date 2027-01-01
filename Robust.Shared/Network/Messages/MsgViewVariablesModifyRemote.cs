@@ -1,9 +1,7 @@
 using System.IO;
 using Lidgren.Network;
-using Robust.Shared.GameObjects;
 using Robust.Shared.IoC;
 using Robust.Shared.Serialization;
-using Robust.Shared.Utility;
 using Robust.Shared.ViewVariables;
 
 #nullable disable
@@ -41,20 +39,10 @@ namespace Robust.Shared.Network.Messages
         public override void ReadFromBuffer(NetIncomingMessage buffer, IRobustSerializer serializer)
         {
             SessionId = buffer.ReadUInt32();
-            {
-                var length = buffer.ReadInt32();
-                buffer.AssertAtLeastSize(length);
-                using var stream = RobustMemoryManager.GetMemoryStream(length);
-                buffer.ReadAlignedMemory(stream, length);
-                PropertyIndex = serializer.Deserialize<object[]>(stream);
-            }
-            {
-                var length = buffer.ReadInt32();
-                buffer.AssertAtLeastSize(length);
-                using var stream = RobustMemoryManager.GetMemoryStream(length);
-                buffer.ReadAlignedMemory(stream, length);
-                Value = serializer.Deserialize(stream);
-            }
+            //DS-14 start
+            PropertyIndex = ViewVariablesPayload.ReadBlock<object[]>(buffer, serializer);
+            Value = ViewVariablesPayload.ReadBlock<object>(buffer, serializer);
+            //DS-14 end
             ReinterpretValue = buffer.ReadBoolean();
         }
 
@@ -62,15 +50,15 @@ namespace Robust.Shared.Network.Messages
         {
             buffer.Write(SessionId);
 
-            var stream = new MemoryStream();
+            //DS-14 start
+            using var stream = new MemoryStream();
             serializer.Serialize(stream, PropertyIndex);
-            buffer.Write((int)stream.Length);
-            buffer.Write(stream.AsSpan());
+            ViewVariablesPayload.WriteBlock(buffer, stream);
 
-            stream.Position = 0;
+            stream.SetLength(0);
             serializer.Serialize(stream, Value);
-            buffer.Write((int)stream.Length);
-            buffer.Write(stream.AsSpan());
+            ViewVariablesPayload.WriteBlock(buffer, stream);
+            //DS-14 end
 
             buffer.Write(ReinterpretValue);
         }

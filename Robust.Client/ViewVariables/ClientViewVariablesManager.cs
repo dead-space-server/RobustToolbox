@@ -38,7 +38,7 @@ namespace Robust.Client.ViewVariables
         private readonly Dictionary<uint, TaskCompletionSource<ViewVariablesRemoteSession>> _requestedSessions =
             new();
 
-        private readonly Dictionary<uint, TaskCompletionSource<ViewVariablesBlob>> _requestedData
+        private readonly Dictionary<uint, TaskCompletionSource<ViewVariablesBlob?>> _requestedData //DS-14
             = new();
 
         public override void Initialize()
@@ -111,6 +111,15 @@ namespace Robust.Client.ViewVariables
             }
 
             var blob = await RequestData<ViewVariablesBlobMetadata>(session, new ViewVariablesRequestMetadata());
+            //DS-14 start
+            if (blob == null)
+            {
+                loadingLabel.Text = "Server declined the VV data request.";
+                if (!session.Closed)
+                    CloseSession(session);
+                return;
+            }
+            //DS-14 end
             var type = Type.GetType(blob.ObjectType);
             // TODO: more flexibility in allowing custom instances here.
             ViewVariablesInstance instance;
@@ -142,11 +151,11 @@ namespace Robust.Client.ViewVariables
             return tcs.Task;
         }
 
-        public Task<ViewVariablesBlob> RequestData(ViewVariablesRemoteSession session, ViewVariablesRequest meta)
+        public Task<ViewVariablesBlob?> RequestData(ViewVariablesRemoteSession session, ViewVariablesRequest meta) //DS-14
         {
             if (session.Closed)
             {
-                throw new ArgumentException("Session is closed", nameof(session));
+                return Task.FromResult<ViewVariablesBlob?>(null); //DS-14
             }
 
             var msg = new MsgViewVariablesReqData();
@@ -154,14 +163,14 @@ namespace Robust.Client.ViewVariables
             msg.RequestMeta = meta;
             msg.SessionId = session.SessionId;
             _netManager.ClientSendMessage(msg);
-            var tcs = new TaskCompletionSource<ViewVariablesBlob>();
+            var tcs = new TaskCompletionSource<ViewVariablesBlob?>(); //DS-14
             _requestedData.Add(reqId, tcs);
             return tcs.Task;
         }
 
-        public async Task<T> RequestData<T>(ViewVariablesRemoteSession session, ViewVariablesRequest meta) where T : ViewVariablesBlob
+        public async Task<T?> RequestData<T>(ViewVariablesRemoteSession session, ViewVariablesRequest meta) where T : ViewVariablesBlob //DS-14
         {
-            return (T)await RequestData(session, meta);
+            return (T?)await RequestData(session, meta); //DS-14
         }
 
         public void CloseSession(ViewVariablesRemoteSession session)
@@ -253,6 +262,14 @@ namespace Robust.Client.ViewVariables
 
         private void _netMessageDenySession(MsgViewVariablesDenySession message)
         {
+            //DS-14 start
+            if (_requestedData.Remove(message.RequestId, out var pending))
+            {
+                pending.TrySetResult(null);
+                return;
+            }
+            //DS-14 end
+
             if (!_requestedSessions.TryGetValue(message.RequestId, out var tcs))
             {
                 Sawmill.Warning("Server sent us a deny session {0} which we didn't request.", message.RequestId);

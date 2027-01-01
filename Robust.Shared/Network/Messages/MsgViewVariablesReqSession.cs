@@ -1,9 +1,7 @@
 using System.IO;
 using Lidgren.Network;
-using Robust.Shared.GameObjects;
 using Robust.Shared.IoC;
 using Robust.Shared.Serialization;
-using Robust.Shared.Utility;
 using Robust.Shared.ViewVariables;
 
 #nullable disable
@@ -32,21 +30,16 @@ namespace Robust.Shared.Network.Messages
         public override void ReadFromBuffer(NetIncomingMessage buffer, IRobustSerializer serializer)
         {
             RequestId = buffer.ReadUInt32();
-            var length = buffer.ReadInt32();
-            buffer.AssertAtLeastSize(length);
-            using var stream = RobustMemoryManager.GetMemoryStream(length);
-            buffer.ReadAlignedMemory(stream, length);
-            Selector = serializer.Deserialize<ViewVariablesObjectSelector>(stream);
+            Selector = ViewVariablesPayload.ReadBlock<ViewVariablesObjectSelector>(buffer, serializer); //DS-14
         }
 
         public override void WriteToBuffer(NetOutgoingMessage buffer, IRobustSerializer serializer)
         {
             buffer.Write(RequestId);
 
-            var stream = new MemoryStream();
+            using var stream = new MemoryStream(); //DS-14
             serializer.Serialize(stream, Selector);
-            buffer.Write((int)stream.Length);
-            buffer.Write(stream.AsSpan());
+            ViewVariablesPayload.WriteBlock(buffer, stream); //DS-14
         }
     }
 }

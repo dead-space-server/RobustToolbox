@@ -24,7 +24,16 @@ internal sealed partial class PvsSystem
         using var _ = Histogram.WithLabels("Serialize States").NewTimer();
         var opts = new ParallelOptions {MaxDegreeOfParallelism = _parallelMgr.ParallelProcessCount};
         _oldestAck = GameTick.MaxValue.Value;
-        Parallel.For(-1, _sessions.Length, opts, SerializeState);
+        //DS-14 start
+        try
+        {
+            Parallel.For(-1, _sessions.Length, opts, SerializeState);
+        }
+        finally
+        {
+            FlushStaleOverrides();
+        }
+        //DS-14 end
     }
 
     /// <summary>

@@ -69,6 +69,33 @@ internal sealed class NetSerializerBitArrayTest
         Assert.That(newBitArray, Is.EquivalentTo(bitArray));
     }
 
+    // The length must fit the array that came with it.
+    [Test]
+    [TestCase(1, 33)]
+    [TestCase(0, 1)]
+    [TestCase(1, int.MaxValue)]
+    [TestCase(1, -1)]
+    public void BadLength(int ints, int length)
+    {
+        var serializer = new Serializer([typeof(BitArray)],
+            new Settings
+            {
+                CustomTypeSerializers = [new NetBitArraySerializer()]
+            });
+
+        var valid = new MemoryStream();
+        serializer.Serialize(valid, new BitArray(0));
+
+        var stream = new MemoryStream();
+        stream.WriteByte(valid.ToArray()[0]); // type id
+        serializer.SerializeDirect(stream, 0); // _version
+        serializer.SerializeDirect(stream, new int[ints]); // m_array
+        serializer.SerializeDirect(stream, length); // m_length
+        stream.Position = 0;
+
+        Assert.Throws<InvalidDataException>(() => serializer.Deserialize(stream));
+    }
+
     [Test]
     public void TestClass()
     {

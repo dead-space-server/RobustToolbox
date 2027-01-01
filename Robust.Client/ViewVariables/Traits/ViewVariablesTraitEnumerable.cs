@@ -90,7 +90,10 @@ namespace Robust.Client.ViewVariables.Traits
             _ended = false;
             if (_networked)
             {
-                await _cacheTo(1, true);
+                //DS-14 start
+                if (!await _cacheTo(1, true))
+                    return;
+                //DS-14 end
             }
             else
             {
@@ -141,7 +144,10 @@ namespace Robust.Client.ViewVariables.Traits
                 {
                     // The page is higher than the highest page we have, but the enumerator hasn't ended yet so that might be valid.
                     // Gotta get more data.
-                    await _cacheTo((page + 1) * ElementsPerPage);
+                    //DS-14 start
+                    if (!await _cacheTo((page + 1) * ElementsPerPage))
+                        return;
+                    //DS-14 end
 
                     if (page > HighestKnownPage)
                     {
@@ -202,13 +208,13 @@ namespace Robust.Client.ViewVariables.Traits
             _rightButton.Disabled = _page == HighestKnownPage && _ended;
         }
 
-        private async Task _cacheTo(int index, bool netRefresh=false)
+        private async Task<bool> _cacheTo(int index, bool netRefresh=false) //DS-14
         {
             DebugTools.Assert(_networked || !netRefresh);
             if (index < _cache.Count)
             {
                 // This check is probably redundant, oh well.
-                return;
+                return true; //DS-14
             }
             if (_networked)
             {
@@ -219,7 +225,7 @@ namespace Robust.Client.ViewVariables.Traits
                     // I believe it may theoretically be possible to hit this, so...
                     if (index < _cache.Count)
                     {
-                        return;
+                        return true; //DS-14
                     }
 
                     // Would it maybe be a good idea to send this in chunks?
@@ -227,6 +233,10 @@ namespace Robust.Client.ViewVariables.Traits
                     // Oh well..
                     var blob = await Instance.ViewVariablesManager.RequestData<ViewVariablesBlobEnumerable>(Instance.Session!,
                         new ViewVariablesRequestEnumerable(_cache.Count, index, netRefresh));
+                    //DS-14 start
+                    if (blob == null)
+                        return false;
+                    //DS-14 end
 
                     _cache.AddRange(blob.Objects);
 
@@ -254,6 +264,8 @@ namespace Robust.Client.ViewVariables.Traits
                     _cache.Add(_enumerator!.Current);
                 }
             }
+
+            return true; //DS-14
         }
     }
 }

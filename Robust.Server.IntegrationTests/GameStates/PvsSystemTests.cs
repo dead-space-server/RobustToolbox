@@ -15,6 +15,48 @@ namespace Robust.UnitTesting.Server.GameStates;
 
 public sealed class PvsSystemTests : RobustIntegrationTest
 {
+    //DS-14 start
+    [Test]
+    public async Task TestStaleOverridesRemovedAfterSerialization()
+    {
+        var server = StartServer(new() { Pool = false });
+        await server.WaitIdleAsync();
+        var sessions = await server.AddDummySessions(8);
+
+        await server.WaitAssertion(() =>
+        {
+            server.CfgMan.SetCVar(CVars.NetPVS, true);
+            var overrides = server.System<PvsOverrideSystem>();
+            var map = server.System<SharedMapSystem>().CreateMap();
+            var coords = new EntityCoordinates(map, Vector2.Zero);
+            var live = server.EntMan.SpawnAttachedTo(null, coords);
+            var stale = server.EntMan.SpawnAttachedTo(null, coords);
+            server.EntMan.DeleteEntity(stale);
+
+            foreach (var session in sessions)
+            {
+                overrides.AddForceSend(stale, session);
+                overrides.AddSessionOverride(stale, session);
+                overrides.AddSessionOverride(live, session);
+            }
+
+            var observed = 0;
+            server.System<PvsOverrideTestSystem>().OnExpand = session =>
+            {
+                if (overrides.SessionForceSend.ContainsKey(session))
+                    Interlocked.Increment(ref observed);
+            };
+
+            server.PvsTick(sessions);
+
+            Assert.That(observed, Is.EqualTo(sessions.Length));
+            Assert.That(overrides.SessionForceSend, Is.Empty);
+            foreach (var session in sessions)
+                Assert.That(overrides.SessionOverrides[session], Is.EquivalentTo(new[] { live }));
+        });
+    }
+    //DS-14 end
+
     /// <summary>
     /// Checks that overlapping global overrides still cache branches that were not traversed by an earlier child override.
     /// </summary>
@@ -166,4 +208,16 @@ public sealed class PvsSystemTests : RobustIntegrationTest
 
     }
 }
+
+//DS-14 start
+public sealed partial class PvsOverrideTestSystem : EntitySystem
+{
+    public Action<ICommonSession>? OnExpand;
+
+    public override void Initialize()
+    {
+        SubscribeLocalEvent<ExpandPvsEvent>((ref ExpandPvsEvent ev) => OnExpand?.Invoke(ev.Session));
+    }
+}
+//DS-14 end
 

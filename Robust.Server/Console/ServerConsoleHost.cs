@@ -24,6 +24,7 @@ namespace Robust.Server.Console
         [Dependency] private ISystemConsoleManager _systemConsole = default!;
         [Dependency] private ToolshedManager _toolshed = default!;
         [Dependency] private ProfManager _prof = default!;
+        private readonly HashSet<INetChannel> _sentCommandLists = new(ReferenceEqualityComparer.Instance); //DS-14
 
         public ServerConsoleHost() : base(isServer: true) { }
 
@@ -95,6 +96,7 @@ namespace Robust.Server.Console
             NetManager.RegisterNetMessage<MsgConCmdAck>();
 
             NetManager.RegisterNetMessage<MsgConCmdReg>(message => HandleRegistrationRequest(message.MsgChannel));
+            NetManager.Disconnect += OnCommandChannelDisconnected; //DS-14
             NetManager.RegisterNetMessage<MsgConCompletion>(HandleConCompletions);
             NetManager.RegisterNetMessage<MsgConCompletionResp>();
         }
@@ -159,8 +161,20 @@ namespace Robust.Server.Console
             return shell.Player == null || _groupController.CanCommand(shell.Player, cmdName);
         }
 
+        //DS-14 start
+        private void OnCommandChannelDisconnected(object? sender, NetDisconnectedArgs args)
+        {
+            _sentCommandLists.Remove(args.Channel);
+        }
+        //DS-14 end
+
         private void HandleRegistrationRequest(INetChannel senderConnection)
         {
+            //DS-14 start
+            if (!senderConnection.IsConnected || _sentCommandLists.Contains(senderConnection))
+                return;
+            //DS-14 end
+
             var message = new MsgConCmdReg();
 
             var toolshedCommands = _toolshed.DefaultEnvironment.AllCommands();
@@ -200,6 +214,7 @@ namespace Robust.Server.Console
             }
 
             NetManager.ServerSendMessage(message, senderConnection);
+            _sentCommandLists.Add(senderConnection); //DS-14
         }
 
         private void ProcessCommand(MsgConCmd message)

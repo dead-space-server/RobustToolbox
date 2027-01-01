@@ -39,10 +39,9 @@ internal sealed partial class PvsSystem
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         if (data.Session.Channel is not DummyChannel)
         {
-            if (!data.Session.Channel.IsConnected)
+            if (stateStream == null || !data.Session.Channel.IsConnected) //DS-14
                 return;
 
-            DebugTools.AssertNotEqual(stateStream, null);
             var msg = new MsgState
             {
                 StateStream = stateStream,

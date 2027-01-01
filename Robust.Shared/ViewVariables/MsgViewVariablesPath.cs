@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text; //DS-14
 using Lidgren.Network;
 using Robust.Shared.GameObjects;
 using Robust.Shared.IoC;
@@ -8,6 +9,58 @@ using Robust.Shared.Serialization;
 using Robust.Shared.Utility;
 
 namespace Robust.Shared.ViewVariables;
+
+//DS-14 start
+internal static class ViewVariablesPayload
+{
+    internal const int MaxFieldBytes = 512 * 1024;
+    internal const int MaxRequestBytes = 2 * MaxFieldBytes + 64;
+
+    private static void CheckSize(long bytes)
+    {
+        if (bytes < 0 || bytes > MaxFieldBytes)
+            throw new InvalidDataException($"Invalid View Variables field size ({bytes} bytes).");
+    }
+
+    public static T ReadBlock<T>(NetIncomingMessage buffer, IRobustSerializer serializer)
+    {
+        var size = buffer.ReadInt32();
+        CheckSize(size);
+        buffer.AssertAtLeastSize(size);
+        using var stream = RobustMemoryManager.GetMemoryStream(size);
+        buffer.ReadAlignedMemory(stream, size);
+        if (serializer is not RobustSerializer reader)
+            throw new InvalidOperationException("The VV reader requires bounded deserialization.");
+
+        return (T) reader.DeserializeViewVariables(stream);
+    }
+
+    public static void WriteBlock(NetOutgoingMessage buffer, MemoryStream source)
+    {
+        CheckSize(source.Length);
+        buffer.Write((int) source.Length);
+        buffer.Write(source.AsSpan());
+    }
+
+    public static string ReadText(NetIncomingMessage buffer)
+    {
+        var start = buffer.Position;
+        if (!buffer.ReadVariableUInt32(out var bytes))
+            throw new InvalidDataException("Missing View Variables text length.");
+
+        CheckSize(bytes);
+        buffer.AssertAtLeastSize(bytes);
+        buffer.Position = start;
+        return buffer.ReadString();
+    }
+
+    public static void WriteText(NetOutgoingMessage buffer, string? value)
+    {
+        CheckSize(value == null ? 0 : Encoding.UTF8.GetByteCount(value));
+        buffer.Write(value);
+    }
+}
+//DS-14 end
 
 internal abstract class MsgViewVariablesPath : NetMessage
 {
@@ -19,13 +72,13 @@ internal abstract class MsgViewVariablesPath : NetMessage
     public override void ReadFromBuffer(NetIncomingMessage buffer, IRobustSerializer serializer)
     {
         RequestId = buffer.ReadUInt32();
-        Path = buffer.ReadString();
+        Path = ViewVariablesPayload.ReadText(buffer); //DS-14
     }
 
     public override void WriteToBuffer(NetOutgoingMessage buffer , IRobustSerializer serializer)
     {
         buffer.Write(RequestId);
-        buffer.Write(Path);
+        ViewVariablesPayload.WriteText(buffer, Path); //DS-14
     }
 }
 
@@ -53,13 +106,13 @@ internal abstract class MsgViewVariablesPathReqVal : MsgViewVariablesPathReq
     public override void ReadFromBuffer(NetIncomingMessage buffer, IRobustSerializer serializer)
     {
         base.ReadFromBuffer(buffer, serializer);
-        Value = buffer.ReadString();
+        Value = ViewVariablesPayload.ReadText(buffer); //DS-14
     }
 
     public override void WriteToBuffer(NetOutgoingMessage buffer, IRobustSerializer serializer)
     {
         base.WriteToBuffer(buffer, serializer);
-        buffer.Write(Value);
+        ViewVariablesPayload.WriteText(buffer, Value); //DS-14
     }
 }
 
@@ -84,13 +137,17 @@ internal abstract class MsgViewVariablesPathRes : MsgViewVariablesPath
         ResponseCode = (ViewVariablesResponseCode) buffer.ReadUInt16();
         var length = buffer.ReadInt32();
 
-        // length * sizeof(string)
+        //DS-14 start
+        var maxItems = this is MsgViewVariablesListPathRes ? ViewVariablesManager.MaxListPathResponseLength : 1;
+        if ((uint) length > maxItems)
+            throw new InvalidDataException("Invalid VV response count.");
+        //DS-14 end
         buffer.AssertAtLeastSize(length * NetMessageExt.MinSizeOfString);
         Response = new string[length];
 
         for (var i = 0; i < length; i++)
         {
-            Response[i] = buffer.ReadString();
+            Response[i] = ViewVariablesPayload.ReadText(buffer); //DS-14
         }
     }
 
@@ -102,7 +159,7 @@ internal abstract class MsgViewVariablesPathRes : MsgViewVariablesPath
 
         foreach (var value in Response)
         {
-            buffer.Write(value);
+            ViewVariablesPayload.WriteText(buffer, value); //DS-14
         }
     }
 }
@@ -159,21 +216,15 @@ internal sealed class MsgViewVariablesListPathReq : MsgViewVariablesPathReq
     public override void ReadFromBuffer(NetIncomingMessage buffer, IRobustSerializer serializer)
     {
         base.ReadFromBuffer(buffer, serializer);
-        var length = buffer.ReadInt32();
-        buffer.AssertAtLeastSize(length);
-        using var stream = RobustMemoryManager.GetMemoryStream(length);
-        buffer.ReadAlignedMemory(stream, length);
-        Options = serializer.Deserialize<VVListPathOptions>(stream);
+        Options = ViewVariablesPayload.ReadBlock<VVListPathOptions>(buffer, serializer); //DS-14
     }
 
     public override void WriteToBuffer(NetOutgoingMessage buffer, IRobustSerializer serializer)
     {
         base.WriteToBuffer(buffer, serializer);
-        var stream = new MemoryStream();
+        using var stream = new MemoryStream(); //DS-14
         serializer.Serialize(stream, Options);
-
-        buffer.Write((int)stream.Length);
-        buffer.Write(stream.AsSpan());
+        ViewVariablesPayload.WriteBlock(buffer, stream); //DS-14
     }
 }
 

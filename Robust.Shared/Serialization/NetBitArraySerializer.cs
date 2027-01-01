@@ -92,6 +92,10 @@ internal sealed class NetBitArraySerializer : IDynamicTypeSerializer
         serializer.DeserializeDirect<int[]>(stream, out var array); // m_array
         serializer.DeserializeDirect<int>(stream, out var length); // m_length
 
+        // The length is its own number in the data: never allocate more than the array that was really sent.
+        if (length < 0 || length > array.Length * 32L)
+            throw new InvalidDataException("BitArray length does not match its data.");
+
         value = new BitArray(array)
         {
             Length = length

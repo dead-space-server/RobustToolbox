@@ -62,6 +62,10 @@ namespace Robust.Client.ViewVariables.Traits
 
                 var blob = await Instance.ViewVariablesManager.RequestData<ViewVariablesBlobMembers>(
                     Instance.Session!, new ViewVariablesRequestMembers());
+                //DS-14 start
+                if (blob == null)
+                    return;
+                //DS-14 end
 
                 var otherStyle = false;
                 var first = true;

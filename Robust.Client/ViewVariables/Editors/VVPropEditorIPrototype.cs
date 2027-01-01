@@ -101,6 +101,10 @@ namespace Robust.Client.ViewVariables.Editors
             if (!vvm.TryGetSession(selector.SessionId, out var session)) return;
 
             var prototypeBlob = await vvm.RequestData<ViewVariablesBlobAllPrototypes>(session, new ViewVariablesRequestAllPrototypes(protoToken.Variant));
+            //DS-14 start
+            if (prototypeBlob == null)
+                return;
+            //DS-14 end
 
             _addWindow = new ViewVariablesAddWindow(prototypeBlob.Prototypes, "Set Prototype [S]");
             _addWindow.AddButtonPressed += OnAddButtonPressed;
