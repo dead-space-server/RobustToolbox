@@ -17,7 +17,7 @@ internal sealed partial class PvsSystem
     private readonly HashSet<EntityUid> _forceOverrideSet = new();
     private readonly HashSet<EntityUid> _globalOverrideSet = new();
     private readonly HashSet<EntityUid> _globalOverrideExpandedSet = new();
-    private readonly List<EntityUid> _staleOverrides = new(); // DS14
+    private readonly HashSet<EntityUid> _staleOverrides = new(); //DS-14
 
     private void AddAllOverrides(PvsSession session)
     {
@@ -41,8 +41,6 @@ internal sealed partial class PvsSystem
                 RecursivelyAddOverride(session, uid, fromTick, addChildren: true, mask);
             }
         }
-
-        FlushStaleOverrides(); // DS14
     }
 
     /// <summary>
@@ -76,8 +74,6 @@ internal sealed partial class PvsSystem
                 RecursivelyAddOverride(session, uid, fromTick, addChildren: false, mask);
             }
         }
-
-        FlushStaleOverrides(); // DS14
     }
 
     private int RaiseExpandEvent(PvsSession session, GameTick fromTick)
@@ -115,7 +111,12 @@ internal sealed partial class PvsSystem
     {
         if (!_xformQuery.TryGetComponent(uid, out var xform))
         {
-            _staleOverrides.Add(uid); // DS14
+            //DS-14 start
+            lock (_staleOverrides)
+            {
+                _staleOverrides.Add(uid);
+            }
+            //DS-14 end
             return false;
         }
 
